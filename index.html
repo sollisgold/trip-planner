@@ -168,9 +168,10 @@ const R={
   <div class="row" style="margin-top:8px">
    <button ${ok?"":"disabled"} title="${ok?"":"Add an API key in App & backup"}">Ask here</button>
    ${accs.length>1?`<select id="accSel" aria-label="Account">${accs.map(a=>`<option value="${esc(a.id)}"${a.id===S.settings.active?" selected":""}>${esc(a.label)}</option>`).join("")}</select>`:""}
+   <button type="button" id="openClaude">Open in Claude</button>
    <button type="button" class="ghost" id="copyQ">Copy for Claude</button>
    <span class="muted" id="st"></span></div>
-  <p class="muted">"Ask here" uses an API key from App &amp; backup. "Copy for Claude" works with any Claude account, personal or work: it copies your question with the whole trip, then paste it into a new chat at <a href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai</a>.</p>
+  <p class="muted"><b>Open in Claude</b> uses whichever Claude account you're signed into on this device (work or personal, no API key): it opens a new chat with your question and the whole trip already typed in, and you press send. <b>Ask here</b> answers inside the app with an API key from App &amp; backup. <b>Copy for Claude</b> copies the same text to paste anywhere.</p>
   <textarea id="copyBox" readonly hidden style="width:100%;margin-top:8px"></textarea></form>
   <div class="qa">${t.qa.slice().reverse().map(x=>`<div class="q">${esc(x.q)}</div><div class="a">${esc(x.a)}</div>`).join("")}</div>`;
  },
@@ -240,6 +241,8 @@ function render(){
  if(S.tab==="ask"){
   const f=document.getElementById("askF");
   const accSel=document.getElementById("accSel");if(accSel)accSel.onchange=()=>{S.settings.active=accSel.value;save()};
+  document.getElementById("openClaude").onclick=()=>{const q=document.getElementById("q").value.trim();if(!q){document.getElementById("st").textContent="Type your question first.";return}
+   const txt=buildPrompt(t,q).slice(0,12000);window.open("https://claude.ai/new?q="+encodeURIComponent(txt),"_blank","noopener")};
   document.getElementById("copyQ").onclick=async()=>{const q=document.getElementById("q").value.trim()||"(type your question here)";const txt=buildPrompt(t,q);const st=document.getElementById("st");
    try{await navigator.clipboard.writeText(txt);st.textContent="Copied. Paste it into a new Claude chat."}catch(e){const box=document.getElementById("copyBox");box.hidden=false;box.value=txt;box.select();st.textContent="Select all and copy the text below."}};
   f.onsubmit=async e=>{e.preventDefault();const q=document.getElementById("q").value.trim();if(!q)return;const st=document.getElementById("st");st.textContent="Thinking…";f.querySelector("button").disabled=true;
