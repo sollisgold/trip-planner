@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0aa3a8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Trip Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#061c22);--ink:light-dark(#0b2a30,#e6f4f3);--soft:light-dark(#5a7377,#9dbcbd);--sea:light-dark(#0aa3a8,#0d8c90);--red:light-dark(#e0412b,#ff6a52);--card:light-dark(#f1f8f7,#0b2a31);--line:light-dark(#d5e6e4,#1b3f45)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px,env(safe-area-inset-left,0px)) 60px}
+header{background:var(--sea);color:#fff;padding:14px max(4vw,16px) 0;padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.bar{max-width:1100px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.brand{font:800 20px Fraunces,Georgia,serif;margin-right:auto}
+select,input,textarea{font:16px Figtree,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+header select{max-width:60vw}
+button{font:700 15px Figtree,sans-serif;border:0;border-radius:10px;padding:9px 14px;background:var(--red);color:#fff;cursor:pointer;min-height:40px}
+button.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+button.small{padding:4px 10px;min-height:32px;font-size:14px}
+.tabs{max-width:1100px;margin:12px auto 0;display:flex;gap:4px;overflow-x:auto}
+.tab{background:transparent;color:#fff;border-radius:10px 10px 0 0;opacity:.8}
+.tab.on{background:var(--bg);color:var(--ink);opacity:1}
+h1{font:800 clamp(28px,4.5vw,44px)/1.05 Fraunces,Georgia,serif;letter-spacing:-.02em;margin:24px 0 4px}
+h2{font:700 22px Fraunces,Georgia,serif;margin:24px 0 10px}
+.sub{color:var(--soft);margin:0 0 8px}
+.day{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.date{font:800 26px/1 Fraunces,Georgia,serif}
+.date small{display:block;font:600 13px Figtree,sans-serif;color:var(--soft);margin-top:4px}
+.area{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--sea);color:#fff;margin-bottom:4px}
+.day h3{margin:0 0 4px;font-size:18px}
+.day ul{margin:0;padding-left:18px}
+.day a{color:inherit}
+.tip{color:var(--soft);font-size:14px;margin-top:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:10px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+label input,label textarea,label select{display:block;width:100%;margin-top:4px}
+textarea{min-height:90px;resize:vertical}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.qa .q{font-weight:700;margin-top:14px}
+.qa .a{white-space:pre-wrap}
+.muted{color:var(--soft);font-size:14px}
+.edit textarea{width:100%;min-height:110px}
+@media(max-width:600px){.day{grid-template-columns:58px minmax(0,1fr)}.date{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Trip Planner</div>
+    <select id="tripSel" aria-label="Choose trip"></select>
+    <button class="ghost small" id="newTrip">+ New trip</button>
+    <button class="ghost small" id="syncBtn" title="Sync now">⟳ <span id="syncSt">Sync off</span></button>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main class="wrap" id="view"></main>
+
+<script>
+{
+const KEY="tripPlanner.v1";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const fmtDay=iso=>{const d=new Date(iso+"T12:00:00");return{n:d.getDate(),w:d.toLocaleDateString("en",{weekday:"short",month:"short"})}};
+const maps=q=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q);
+
+const SEED={id:"first",name:"My first trip",start:"",end:"",travelers:"",wanderlog:"",notes:"",flights:[],days:[],qa:[]};
+
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.trips){S={trips:[SEED],cur:SEED.id,tab:"settings",settings:{model:"claude-sonnet-5-5"}}}
+if(!S.settings.accounts){S.settings.accounts=S.settings.apiKey?[{id:uid(),label:"My key",key:S.settings.apiKey}]:[];S.settings.active=S.settings.accounts[0]?.id||"";delete S.settings.apiKey}
+const activeKey=()=>(S.settings.accounts.find(a=>a.id===S.settings.active)||S.settings.accounts[0]||{}).key||"";
+const buildCtx=t=>`TRIP: ${t.name}, ${t.start} to ${t.end}. Travelers: ${t.travelers}.\nFLIGHTS:\n${t.flights.map(x=>`${x.who} ${x.date} ${x.from}-${x.to} ${x.dep}-${x.arr} ${x.num} (${x.conf})`).join("\n")}\nPLAN:\n${t.days.map(d=>`${d.date} ${d.area}: ${d.title}. ${d.items.join("; ")}. ${d.tip}`).join("\n")}\nNOTES:\n${t.notes}`;
+const buildPrompt=(t,q)=>`You help travelers with their trip. Use the plan below and general knowledge. Answer briefly and practically, in the language of the question, plain text with short lines. Say to double-check anything time-sensitive (prices, hours, closures).\n\n${buildCtx(t)}\n\nQuestion: ${q}`;
+if(!S.deleted)S.deleted={};
+if(!S.sync)S.sync={token:"",gist:"",last:0};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alertBox("Couldn't save on this device. Use Backup to export your data.")}};
+const trip=()=>S.trips.find(t=>t.id===S.cur)||S.trips[0];
+/* ---------- sync (private GitHub Gist) ---------- */
+const FILE="trip-planner.json",GH="https://api.github.com/gists";
+let syncTimer=null,syncing=false,pendingRender=false;
+const syncOn=()=>!!(S.sync.token&&S.sync.gist);
+const setSt=m=>{const e=document.getElementById("syncSt");if(e)e.textContent=m};
+const clean=trips=>JSON.parse(JSON.stringify(trips,(k,v)=>k==="_edit"?undefined:v));
+const touch=(t=trip())=>{if(t)t.updated=Date.now();save();scheduleSync()};
+const scheduleSync=()=>{if(!syncOn())return;clearTimeout(syncTimer);setSt("Saving…");syncTimer=setTimeout(syncNow,2500)};
+const gh=(url,opt={})=>fetch(url,{...opt,headers:{Authorization:"Bearer "+S.sync.token,Accept:"application/vnd.github+json","Content-Type":"application/json"}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===401?"GitHub token not accepted":r.status===404?"Sync space not found (check the code or token)":(j.message||"HTTP "+r.status));return j});
+function mergeIn(remote){
+ let changed=false;
+ for(const [id,ts] of Object.entries(remote.deleted||{}))if(!S.deleted[id]||S.deleted[id]<ts)S.deleted[id]=ts;
+ for(const rt of remote.trips||[]){const lt=S.trips.find(x=>x.id===rt.id);
+  if(!lt){if(!(S.deleted[rt.id]>=(rt.updated||0))){S.trips.push(rt);changed=true}}
+  else if((rt.updated||0)>(lt.updated||0)){for(const k of Object.keys(lt))delete lt[k];Object.assign(lt,rt);changed=true}}
+ const before=S.trips.length;S.trips=S.trips.filter(t=>!(S.deleted[t.id]>=(t.updated||0)));if(S.trips.length!==before)changed=true;
+ if(!S.trips.length)S.trips.push({...clean([SEED])[0],id:uid(),name:"New trip",days:[],flights:[],notes:"",qa:[],updated:Date.now()});
+ if(!S.trips.find(t=>t.id===S.cur))S.cur=S.trips[0].id;
+ return changed}
+async function syncNow(){
+ if(!syncOn()||syncing)return;syncing=true;clearTimeout(syncTimer);setSt("Syncing…");
+ try{const g=await gh(GH+"/"+S.sync.gist);const f=g.files&&g.files[FILE];let remote={trips:[],deleted:{}};
+  if(f){let txt=f.content;if(f.truncated&&f.raw_url)txt=await fetch(f.raw_url).then(r=>r.text());try{remote=JSON.parse(txt)}catch(e){}}
+  const changed=mergeIn(remote);
+  const mine=JSON.stringify({v:1,trips:clean(S.trips),deleted:S.deleted});
+  if(mine!==JSON.stringify({v:1,trips:clean(remote.trips||[]),deleted:remote.deleted||{}}))await gh(GH+"/"+S.sync.gist,{method:"PATCH",body:JSON.stringify({files:{[FILE]:{content:mine}}})});
+  S.sync.last=Date.now();save();setSt("Synced "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}));
+  if(changed){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&view.contains(a))pendingRender=true;else render()}}
+ catch(e){setSt("Sync failed: "+e.message)}
+ syncing=false}
+async function createSpace(token){
+ S.sync.token=token;const g=await gh(GH,{method:"POST",body:JSON.stringify({description:"Trip Planner sync (private)",public:false,files:{[FILE]:{content:JSON.stringify({v:1,trips:clean(S.trips),deleted:S.deleted})}}})});
+ S.sync.gist=g.id;save();await syncNow()}
+const pairCode=()=>"TP1."+btoa(JSON.stringify({t:S.sync.token,g:S.sync.gist}));
+const readPair=c=>{const m=/^TP1\.(.+)$/.exec(c.trim());if(!m)throw new Error("That isn't a pairing code");const o=JSON.parse(atob(m[1]));if(!o.t||!o.g)throw new Error("Pairing code is incomplete");return o};
+document.addEventListener("focusout",()=>{if(pendingRender)setTimeout(()=>{const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=false;render()}},50)});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncNow()});
+setInterval(()=>{if(document.visibilityState==="visible")syncNow()},60000);
+const view=document.getElementById("view");
+const alertBox=m=>{const d=document.createElement("p");d.className="card";d.textContent=m;view.prepend(d);setTimeout(()=>d.remove(),5000)};
+
+const TABS=[["plan","Plan"],["flights","Flights"],["notes","Notes"],["ask","Ask"],["trip","Trip settings"],["settings","App & backup"]];
+function renderHeader(){
+ document.getElementById("tripSel").innerHTML=S.trips.map(t=>`<option value="${esc(t.id)}"${t.id===S.cur?" selected":""}>${esc(t.name)} · ${esc(t.start||"")}</option>`).join("");
+ document.getElementById("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab${S.tab===k?" on":""}" data-tab="${k}">${l}</button>`).join("");
+}
+document.getElementById("tripSel").onchange=e=>{S.cur=e.target.value;save();render()};
+document.getElementById("tabs").onclick=e=>{const k=e.target.dataset.tab;if(k){S.tab=k;save();render()}};
+document.getElementById("newTrip").onclick=()=>{const t={id:uid(),name:"New trip",start:"",end:"",travelers:"",wanderlog:"",notes:"",flights:[],days:[],qa:[]};S.trips.push(t);S.cur=t.id;S.tab="trip";touch(t);render()};
+document.getElementById("syncBtn").onclick=()=>{if(syncOn())syncNow();else{S.tab="settings";save();render()}};
+
+function daysBetween(a,b){const out=[];if(!a||!b)return out;let d=new Date(a+"T12:00:00");const e=new Date(b+"T12:00:00");while(d<=e&&out.length<120){out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1)}return out}
+
+const R={
+ plan(t){
+  const head=`<h1>${esc(t.name)}</h1><p class="sub">${esc(t.start)} → ${esc(t.end)}${t.travelers?" · "+esc(t.travelers):""}${t.wanderlog&&/^https:\/\//.test(t.wanderlog)?` · <a href="${esc(t.wanderlog)}" style="color:var(--red);font-weight:700">Open in Wanderlog</a>`:""}</p>`;
+  if(!t.days.length)return head+`<div class="card">No days yet. Set the dates in <b>Trip settings</b> and the days are created for you.</div>`;
+  return head+t.days.map((d,i)=>{const f=fmtDay(d.date);
+   if(d._edit)return `<div class="day"><div class="date">${f.n}<small>${f.w}</small></div><div class="edit">
+    <div class="grid2"><label>Area<input data-f="area" data-i="${i}" value="${esc(d.area)}"></label><label>Title<input data-f="title" data-i="${i}" value="${esc(d.title)}"></label></div>
+    <label>Places and plans, one per line<textarea data-f="items" data-i="${i}">${esc(d.items.join("\n"))}</textarea></label>
+    <label>Tip<input data-f="tip" data-i="${i}" value="${esc(d.tip)}"></label>
+    <button class="small" data-done="${i}">Done</button></div></div>`;
+   return `<div class="day"><div class="date">${f.n}<small>${f.w}</small></div><div>
+    ${d.area?`<span class="area">${esc(d.area)}</span>`:""}<h3>${esc(d.title||"Free day")}</h3>
+    <ul>${d.items.map(x=>`<li><a href="${maps(x)}" target="_blank" rel="noopener">${esc(x)}</a></li>`).join("")}</ul>
+    ${d.tip?`<div class="tip">${esc(d.tip)}</div>`:""}
+    <button class="ghost small" data-edit="${i}" style="margin-top:6px">Edit</button></div></div>`}).join("")+`<p class="muted">Tap a place to open it in Google Maps.</p>`;
+ },
+ flights(t){
+  const rows=t.flights.map((f,i)=>`<tr><td><input data-ff="who" data-i="${i}" value="${esc(f.who)}" size="7"></td><td><input type="date" data-ff="date" data-i="${i}" value="${esc(f.date)}"></td><td><input data-ff="from" data-i="${i}" value="${esc(f.from)}" size="4"></td><td><input data-ff="to" data-i="${i}" value="${esc(f.to)}" size="4"></td><td><input data-ff="dep" data-i="${i}" value="${esc(f.dep)}" size="6"></td><td><input data-ff="arr" data-i="${i}" value="${esc(f.arr)}" size="7"></td><td><input data-ff="num" data-i="${i}" value="${esc(f.num)}" size="8"></td><td><input data-ff="conf" data-i="${i}" value="${esc(f.conf)}" size="9"></td><td><button class="ghost small" data-delf="${i}">✕</button></td></tr>`).join("");
+  return `<h1>Flights</h1><p class="sub">Edits save automatically.</p>
+  <div class="scroll"><table><thead><tr><th>Who</th><th>Date</th><th>From</th><th>To</th><th>Dep</th><th>Arr</th><th>Flight</th><th>Booking</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  <button class="small" id="addF" style="margin-top:10px">+ Add flight</button>
+  <h2>Find a flight</h2><div class="card"><div class="grid2">
+   <label>From<input id="fsFrom" placeholder="DFW"></label><label>To<input id="fsTo" placeholder="SJU"></label><label>Date<input id="fsDate" type="date" value="${esc(t.start)}"></label></div>
+   <a id="fsGo" href="#" target="_blank" rel="noopener"><button class="small" type="button">Search Google Flights</button></a></div>`;
+ },
+ notes(t){return `<h1>Notes</h1><p class="sub">Tips, bookings, packing, anything. Saves as you type.</p><textarea id="notes" style="width:100%;min-height:50vh">${esc(t.notes)}</textarea>`},
+ ask(t){
+  const ok=!!activeKey();const accs=S.settings.accounts;
+  return `<h1>Ask about ${esc(t.name)}</h1><p class="sub">Claude answers using this trip's plan, flights and notes.</p>
+  <form id="askF" class="card"><textarea id="q" placeholder="e.g. What should we pack for the bio bay night?"></textarea>
+  <div class="row" style="margin-top:8px">
+   <button ${ok?"":"disabled"} title="${ok?"":"Add an API key in App & backup"}">Ask here</button>
+   ${accs.length>1?`<select id="accSel" aria-label="Account">${accs.map(a=>`<option value="${esc(a.id)}"${a.id===S.settings.active?" selected":""}>${esc(a.label)}</option>`).join("")}</select>`:""}
+   <button type="button" class="ghost" id="copyQ">Copy for Claude</button>
+   <span class="muted" id="st"></span></div>
+  <p class="muted">"Ask here" uses an API key from App &amp; backup. "Copy for Claude" works with any Claude account, personal or work: it copies your question with the whole trip, then paste it into a new chat at <a href="https://claude.ai/new" target="_blank" rel="noopener">claude.ai</a>.</p>
+  <textarea id="copyBox" readonly hidden style="width:100%;margin-top:8px"></textarea></form>
+  <div class="qa">${t.qa.slice().reverse().map(x=>`<div class="q">${esc(x.q)}</div><div class="a">${esc(x.a)}</div>`).join("")}</div>`;
+ },
+ trip(t){return `<h1>Trip settings</h1><div class="card"><div class="grid2">
+  <label>Trip name<input id="tName" value="${esc(t.name)}"></label>
+  <label>Travelers<input id="tTrav" value="${esc(t.travelers)}"></label>
+  <label>Start date<input id="tStart" type="date" value="${esc(t.start)}"></label>
+  <label>End date<input id="tEnd" type="date" value="${esc(t.end)}"></label></div>
+  <label>Wanderlog link (optional)<input id="tWl" value="${esc(t.wanderlog)}" placeholder="https://wanderlog.com/plan/..."></label>
+  <div class="row"><button id="tSave">Save</button><button class="ghost" id="tDel">Delete this trip</button></div>
+  <p class="muted">Changing the dates adds or removes days; days you already planned keep their content.</p></div>`},
+ settings(){return `<h1>App &amp; backup</h1>
+  <div class="card"><h2 style="margin-top:0">Anthropic accounts for the Ask tab</h2>
+  ${S.settings.accounts.map(a=>`<div class="row" style="margin-bottom:8px"><label style="margin:0"><input type="radio" name="act" value="${esc(a.id)}"${a.id===S.settings.active?" checked":""} style="display:inline;width:auto;margin-right:6px">${esc(a.label)}</label><span class="muted">…${esc(a.key.slice(-4))}</span><button class="ghost small" data-delacc="${esc(a.id)}">Remove</button></div>`).join("")||`<p class="muted">No accounts yet.</p>`}
+  <div class="grid2"><label>Name<input id="aLabel" placeholder="Personal, Work…"></label><label>API key<input id="aKey" type="password" placeholder="sk-ant-..." autocomplete="off"></label></div>
+  <label>Model<input id="sModel" value="${esc(S.settings.model)}"></label>
+  <button id="sSave">Save</button><p class="muted">Add as many keys as you like and pick which one is active. Keys come from console.anthropic.com (a Claude app subscription is not an API key; for that, use "Copy for Claude"). Keys are stored only in this browser and sent only to api.anthropic.com. Backups never include keys.</p></div>
+  <div class="card" style="margin-top:14px" id="syncCard"><h2 style="margin-top:0">Sync between phones</h2>${syncOn()?`
+   <p>Connected. ${S.sync.last?"Last synced "+esc(new Date(S.sync.last).toLocaleString()):"Not synced yet"}.</p>
+   <div class="row"><button id="syncGo">Sync now</button><button class="ghost" id="pairShow">Show pairing code</button><button class="ghost" id="syncOff">Disconnect this device</button></div>
+   <textarea id="pairBox" readonly hidden style="width:100%;margin-top:8px;min-height:70px"></textarea>
+   <p class="muted">On your wife's phone: open the app, go to App &amp; backup → Sync → "Join with a pairing code", and paste this code. Send it privately: it contains your GitHub token.</p>`:`
+   <p class="muted">Trips sync through one private file (a secret Gist) on your personal GitHub account. Nothing goes through Claude or any company. Set up once on your phone, then join from the other phone with a pairing code.</p>
+   <h3 style="margin:10px 0 4px;font-size:16px">First phone: create the sync space</h3>
+   <ol class="muted" style="margin:0 0 8px;padding-left:18px"><li>Sign in to a free personal account at github.com.</li><li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&description=Trip%20Planner%20sync" target="_blank" rel="noopener">this link</a>, set Expiration to "No expiration" (or a long date), keep only <b>gist</b> ticked, and click Generate token.</li><li>Copy the token and paste it here.</li></ol>
+   <label>GitHub token<input id="ghTok" type="password" placeholder="ghp_..." autocomplete="off"></label>
+   <button id="mkSpace">Create sync space</button>
+   <h3 style="margin:16px 0 4px;font-size:16px">Other phone: join</h3>
+   <label>Pairing code<input id="pairIn" placeholder="TP1...." autocomplete="off"></label>
+   <button class="ghost" id="joinSpace">Join with a pairing code</button>`}
+   <p class="muted" id="syncMsg"></p></div>
+  <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Backup</h2>
+  <p class="muted">Your trips live in this browser. Export a backup to keep them safe or move them to another device.</p>
+  <div class="row"><button id="exp">Export backup</button><label class="ghost" style="margin:0"><input type="file" id="imp" accept=".json,application/json" style="display:none"><span class="small" style="display:inline-block;border:1px solid currentColor;border-radius:10px;padding:6px 12px;cursor:pointer">Import backup</span></label></div></div>`}
+};
+
+function render(){
+ renderHeader();const t=trip();view.innerHTML=R[S.tab](t);
+ if(S.tab==="plan"){
+  view.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{t.days[b.dataset.edit]._edit=true;render()});
+  view.querySelectorAll("[data-done]").forEach(b=>b.onclick=()=>{delete t.days[b.dataset.done]._edit;save();render()});
+  view.querySelectorAll("[data-f]").forEach(el=>el.oninput=()=>{const d=t.days[el.dataset.i];d[el.dataset.f]=el.dataset.f==="items"?el.value.split("\n").map(s=>s.trim()).filter(Boolean):el.value;touch(t)});
+ }
+ if(S.tab==="flights"){
+  view.querySelectorAll("[data-ff]").forEach(el=>el.oninput=()=>{t.flights[el.dataset.i][el.dataset.ff]=el.value;touch(t)});
+  view.querySelectorAll("[data-delf]").forEach(b=>b.onclick=()=>{t.flights.splice(b.dataset.delf,1);touch(t);render()});
+  document.getElementById("addF").onclick=()=>{t.flights.push({who:"",date:t.start,from:"",to:"",dep:"",arr:"",num:"",conf:""});touch(t);render()};
+  const go=document.getElementById("fsGo");const upd=()=>{const f=fsFrom.value.trim()||"DFW",to=fsTo.value.trim()||"SJU",d=fsDate.value;go.href=`https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights to ${to} from ${f} on ${d} oneway`)}&hl=en`};["fsFrom","fsTo","fsDate"].forEach(i=>document.getElementById(i).oninput=upd);upd();
+ }
+ if(S.tab==="notes")document.getElementById("notes").oninput=e=>{t.notes=e.target.value;touch(t)};
+ if(S.tab==="trip"){
+  tSave.onclick=()=>{t.name=tName.value.trim()||"Trip";t.travelers=tTrav.value;t.wanderlog=tWl.value.trim();t.start=tStart.value;t.end=tEnd.value;
+   const dates=daysBetween(t.start,t.end);const old=Object.fromEntries(t.days.map(d=>[d.date,d]));t.days=dates.map(d=>old[d]||{date:d,area:"",title:"",items:[],tip:""});touch(t);S.tab="plan";render()};
+  tDel.onclick=()=>{if(tDel.dataset.sure){S.deleted[t.id]=Date.now();S.trips=S.trips.filter(x=>x.id!==t.id);if(!S.trips.length){const n={id:uid(),name:"New trip",start:"",end:"",travelers:"",wanderlog:"",notes:"",flights:[],days:[],qa:[],updated:Date.now()};S.trips.push(n)}S.cur=S.trips[0].id;S.tab="plan";save();scheduleSync();render()}else{tDel.dataset.sure=1;tDel.textContent="Tap again to delete for good"}};
+ }
+ if(S.tab==="settings"){
+  view.querySelectorAll('input[name=act]').forEach(r=>r.onchange=()=>{S.settings.active=r.value;save()});
+  view.querySelectorAll("[data-delacc]").forEach(b=>b.onclick=()=>{S.settings.accounts=S.settings.accounts.filter(a=>a.id!==b.dataset.delacc);if(S.settings.active===b.dataset.delacc)S.settings.active=S.settings.accounts[0]?.id||"";save();render()});
+  sSave.onclick=()=>{const k=aKey.value.trim();if(k){const a={id:uid(),label:aLabel.value.trim()||"Account "+(S.settings.accounts.length+1),key:k};S.settings.accounts.push(a);S.settings.active=a.id}S.settings.model=sModel.value.trim()||"claude-sonnet-5-5";save();render();alertBox("Saved.")};
+  const sm=m=>{document.getElementById("syncMsg").textContent=m};
+  if(syncOn()){syncGo.onclick=()=>syncNow().then(render);pairShow.onclick=()=>{pairBox.hidden=false;pairBox.value=pairCode();pairBox.select()};syncOff.onclick=()=>{if(syncOff.dataset.sure){S.sync={token:"",gist:"",last:0};save();setSt("Sync off");render()}else{syncOff.dataset.sure=1;syncOff.textContent="Tap again: trips stay on this phone, sync stops"}}}
+  else{mkSpace.onclick=async()=>{const k=ghTok.value.trim();if(!k)return sm("Paste the GitHub token first.");sm("Creating…");try{await createSpace(k);render()}catch(e){S.sync={token:"",gist:"",last:0};save();sm("Couldn't create it: "+e.message)}};
+   joinSpace.onclick=async()=>{try{const o=readPair(pairIn.value);S.sync={token:o.t,gist:o.g,last:0};save();sm("Joining…");await syncNow();render()}catch(e){S.sync={token:"",gist:"",last:0};save();sm("Couldn't join: "+e.message)}}}
+  exp.onclick=()=>{const blob=new Blob([JSON.stringify({trips:S.trips},null,1)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="trip-planner-backup.json";a.click()};
+  imp.onchange=async()=>{try{const d=JSON.parse(await imp.files[0].text());if(!Array.isArray(d.trips))throw 0;const ids=new Set(S.trips.map(x=>x.id));d.trips.forEach(x=>{if(ids.has(x.id))S.trips=S.trips.filter(y=>y.id!==x.id);x.updated=Date.now();delete S.deleted[x.id];S.trips.push(x)});save();scheduleSync();alertBox("Imported "+d.trips.length+" trip(s).");renderHeader()}catch(e){alertBox("That file isn't a Trip Planner backup.")}};
+ }
+ if(S.tab==="ask"){
+  const f=document.getElementById("askF");
+  const accSel=document.getElementById("accSel");if(accSel)accSel.onchange=()=>{S.settings.active=accSel.value;save()};
+  document.getElementById("copyQ").onclick=async()=>{const q=document.getElementById("q").value.trim()||"(type your question here)";const txt=buildPrompt(t,q);const st=document.getElementById("st");
+   try{await navigator.clipboard.writeText(txt);st.textContent="Copied. Paste it into a new Claude chat."}catch(e){const box=document.getElementById("copyBox");box.hidden=false;box.value=txt;box.select();st.textContent="Select all and copy the text below."}};
+  f.onsubmit=async e=>{e.preventDefault();const q=document.getElementById("q").value.trim();if(!q)return;const st=document.getElementById("st");st.textContent="Thinking…";f.querySelector("button").disabled=true;
+   try{const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":activeKey(),"anthropic-version":"2023-06-01","content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},
+     body:JSON.stringify({model:S.settings.model,max_tokens:1200,messages:[{role:"user",content:buildPrompt(t,q)}]})});
+    const j=await r.json();if(!r.ok)throw new Error(j?.error?.message||("HTTP "+r.status));
+    t.qa.push({q,a:(j.content||[]).map(c=>c.text||"").join(""),at:Date.now()});touch(t);render()}
+   catch(err){st.textContent="Couldn't get an answer: "+err.message;f.querySelector("button").disabled=false}};
+ }
+}
+render();
+if(syncOn()){setSt("Syncing…");syncNow()}
+}
+</script>
+</body>
+</html>
