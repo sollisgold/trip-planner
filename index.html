@@ -19,9 +19,11 @@ select,input,textarea{font:16px Figtree,sans-serif;color:var(--ink);background:v
 header select{max-width:60vw}
 button{font:700 15px Figtree,sans-serif;border:0;border-radius:10px;padding:9px 14px;background:var(--red);color:#fff;cursor:pointer;min-height:40px}
 button.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+a>button.ghost{color:var(--ink)}
 button.small{padding:4px 10px;min-height:32px;font-size:14px}
 .tabs{max-width:1100px;margin:12px auto 0;display:flex;gap:4px;overflow-x:auto}
-.tab{background:transparent;color:#fff;border-radius:10px 10px 0 0;opacity:.8}
+.tab{background:transparent;color:#fff;border-radius:10px 10px 0 0;opacity:.8;white-space:nowrap;flex:none}
+.tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}
 .tab.on{background:var(--bg);color:var(--ink);opacity:1}
 h1{font:800 clamp(28px,4.5vw,44px)/1.05 Fraunces,Georgia,serif;letter-spacing:-.02em;margin:24px 0 4px}
 h2{font:700 22px Fraunces,Georgia,serif;margin:24px 0 10px}
@@ -47,6 +49,23 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-
 .qa .a{white-space:pre-wrap}
 .muted{color:var(--soft);font-size:14px}
 .edit textarea{width:100%;min-height:110px}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:2px;background:var(--sea);color:#fff;border-radius:99px;padding:3px 4px 3px 12px;font-weight:600}
+.x{background:transparent;color:inherit;border:0;padding:2px 8px;min-height:30px;font-size:14px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:12px}
+ul.ck{list-style:none;padding:0;margin:0 0 8px}
+ul.ck li{display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding:2px 0}
+ul.ck label{display:flex;gap:10px;align-items:center;margin:0;font-weight:400;font-size:16px;flex:1;min-height:40px}
+ul.ck label input{display:inline-block;width:20px;height:20px;margin:0;flex:none}
+ul.ck li.done span{text-decoration:line-through;color:var(--soft)}
+.big{font:800 clamp(28px,5vw,40px)/1.1 Fraunces,Georgia,serif}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--sea)}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.brow .meter{grid-column:1/-1}
+.bk h3{margin:0;font-size:18px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--soft);font-size:14px;margin-top:6px}
 @media(max-width:600px){.day{grid-template-columns:58px minmax(0,1fr)}.date{font-size:22px}}
 </style>
 </head>
@@ -71,17 +90,31 @@ const fmtDay=iso=>{const d=new Date(iso+"T12:00:00");return{n:d.getDate(),w:d.to
 const maps=q=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q);
 
 const SEED={id:"first",name:"My first trip",start:"",end:"",travelers:"",wanderlog:"",notes:"",flights:[],days:[],qa:[]};
+const slug=s=>{const v=String(s).toLowerCase().trim().replace(/[^a-z0-9\u0590-\u05ff]+/g,"-").replace(/^-|-$/g,"").slice(0,30);return v?"p-"+v:"p-"+uid()};
+function ensure(t){if(!t)return t;
+ if(!Array.isArray(t.people))t.people=String(t.travelers||"").split(/,|&|\band\b/).map(x=>x.trim()).filter(Boolean).map(n=>({id:slug(n),name:n}));
+ for(const k of ["stays","cars","extras","flights","days","qa","esims"])if(!Array.isArray(t[k]))t[k]=[];
+ if(!t.packing||typeof t.packing!=="object")t.packing={};if(!t.currency)t.currency="USD";
+ t.travelers=t.people.map(p=>p.name).join(", ");return t}
+const num=v=>{const n=parseFloat(String(v??"").replace(/[^0-9.\-]/g,""));return isFinite(n)?n:0};
+const money=(t,n)=>{try{return new Intl.NumberFormat("en",{style:"currency",currency:(t.currency||"USD").toUpperCase(),maximumFractionDigits:n%1?2:0}).format(n)}catch(e){return (t.currency||"")+" "+n.toFixed(0)}};
+const nightsOf=(a,b)=>{if(!a||!b)return 0;const n=Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864e5);return n>0?n:0};
+const ESIM_SPECIAL={"united states":"usa","united states of america":"usa","us":"usa","usa":"usa","america":"usa","united kingdom":"uk","uk":"uk","england":"uk","great britain":"uk","britain":"uk","scotland":"uk","united arab emirates":"uae","uae":"uae","dubai":"uae","europe":"region/europe","europe (region)":"region/europe","korea":"south-korea"};
+const esimSlug=c=>{const k=String(c).toLowerCase().trim();return ESIM_SPECIAL[k]||k.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")};
+const ESIM_COUNTRIES=["Puerto Rico","USA","Mexico","Dominican Republic","Canada","UK","France","Italy","Spain","Portugal","Greece","Germany","Netherlands","Switzerland","Austria","Czech Republic","Hungary","Croatia","Cyprus","Turkey","Georgia","Thailand","Japan","South Korea","Vietnam","Indonesia","Philippines","India","UAE","Egypt","Morocco","Australia","New Zealand","Brazil","Argentina","Colombia","Peru","Costa Rica","Europe (region)"];
+const BASICS={person:["Passport","Driver's license / ID","Phone + charger","Wallet & cards","Clothes","Swimsuit","Sunglasses","Hat","Toiletries","Medications","Walking shoes","Water shoes"],shared:["Sunscreen","Insect repellent","First-aid kit","Power bank","Plug adapter","Car phone mount","Beach towels","Snorkel gear","Copies of bookings"]};
 
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.trips){S={trips:[SEED],cur:SEED.id,tab:"settings",settings:{model:"claude-sonnet-5-5"}}}
+S.trips.forEach(ensure);
 if(!S.settings.accounts){S.settings.accounts=S.settings.apiKey?[{id:uid(),label:"My key",key:S.settings.apiKey}]:[];S.settings.active=S.settings.accounts[0]?.id||"";delete S.settings.apiKey}
 const activeKey=()=>(S.settings.accounts.find(a=>a.id===S.settings.active)||S.settings.accounts[0]||{}).key||"";
-const buildCtx=t=>`TRIP: ${t.name}, ${t.start} to ${t.end}. Travelers: ${t.travelers}.\nFLIGHTS:\n${t.flights.map(x=>`${x.who} ${x.date} ${x.from}-${x.to} ${x.dep}-${x.arr} ${x.num} (${x.conf})`).join("\n")}\nPLAN:\n${t.days.map(d=>`${d.date} ${d.area}: ${d.title}. ${d.items.join("; ")}. ${d.tip}`).join("\n")}\nNOTES:\n${t.notes}`;
+const buildCtx=t=>`TRIP: ${t.name}, ${t.start} to ${t.end}. Travelers: ${t.travelers}.\nFLIGHTS:\n${t.flights.map(x=>`${x.who} ${x.date} ${x.from}-${x.to} ${x.dep}-${x.arr} ${x.num} (${x.conf})`).join("\n")}\nPLAN:\n${t.days.map(d=>`${d.date} ${d.area}: ${d.title}. ${d.items.join("; ")}. ${d.tip}`).join("\n")}\nHOTELS:\n${t.stays.map(x=>`${x.name}, ${x.address}, ${x.checkin} to ${x.checkout}, conf ${x.conf}, ${x.cost?money(t,num(x.cost)):""} ${x.notes||""}`).join("\n")}\nCAR RENTAL:\n${t.cars.map(x=>`${x.company}: pick-up ${x.pickup} ${x.pickupAt}, drop-off ${x.dropoff} ${x.dropoffAt}, conf ${x.conf}, ${x.cost?money(t,num(x.cost)):""} ${x.notes||""}`).join("\n")}\nESIMS:\n${t.esims.map(x=>`${x.who}: ${x.provider} ${x.plan} ${x.cost?money(t,num(x.cost)):""}`).join("\n")}\nPACKING:\n${[...t.people,{id:"_shared",name:"Shared"}].map(p=>`${p.name}: ${(t.packing[p.id]||[]).map(i=>i.text+(i.done?" (packed)":"")).join(", ")}`).join("\n")}\nNOTES:\n${t.notes}`;
 const buildPrompt=(t,q)=>`You help travelers with their trip. Use the plan below and general knowledge. Answer briefly and practically, in the language of the question, plain text with short lines. Say to double-check anything time-sensitive (prices, hours, closures).\n\n${buildCtx(t)}\n\nQuestion: ${q}`;
 if(!S.deleted)S.deleted={};
 if(!S.sync)S.sync={token:"",gist:"",last:0};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alertBox("Couldn't save on this device. Use Backup to export your data.")}};
-const trip=()=>S.trips.find(t=>t.id===S.cur)||S.trips[0];
+const trip=()=>ensure(S.trips.find(t=>t.id===S.cur)||S.trips[0]);
 /* ---------- sync (private GitHub Gist) ---------- */
 const FILE="trip-planner.json",GH="https://api.github.com/gists";
 let syncTimer=null,syncing=false,pendingRender=false;
@@ -100,6 +133,7 @@ function mergeIn(remote){
  const before=S.trips.length;S.trips=S.trips.filter(t=>!(S.deleted[t.id]>=(t.updated||0)));if(S.trips.length!==before)changed=true;
  if(!S.trips.length)S.trips.push({...clean([SEED])[0],id:uid(),name:"New trip",days:[],flights:[],notes:"",qa:[],updated:Date.now()});
  if(!S.trips.find(t=>t.id===S.cur))S.cur=S.trips[0].id;
+ S.trips.forEach(ensure);
  return changed}
 async function syncNow(){
  if(!syncOn()||syncing)return;syncing=true;clearTimeout(syncTimer);setSt("Syncing…");
@@ -123,10 +157,10 @@ setInterval(()=>{if(document.visibilityState==="visible")syncNow()},60000);
 const view=document.getElementById("view");
 const alertBox=m=>{const d=document.createElement("p");d.className="card";d.textContent=m;view.prepend(d);setTimeout(()=>d.remove(),5000)};
 
-const TABS=[["plan","Plan"],["flights","Flights"],["notes","Notes"],["ask","Ask"],["trip","Trip settings"],["settings","App & backup"]];
+const TABS=[["plan","Plan"],["flights","Flights"],["hotels","Hotels"],["car","Car rental"],["packing","Packing"],["esim","eSIM"],["budget","Budget"],["notes","Notes"],["ask","Ask"],["trip","Trip settings"],["settings","App & backup"]];
 function renderHeader(){
  document.getElementById("tripSel").innerHTML=S.trips.map(t=>`<option value="${esc(t.id)}"${t.id===S.cur?" selected":""}>${esc(t.name)} · ${esc(t.start||"")}</option>`).join("");
- document.getElementById("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab${S.tab===k?" on":""}" data-tab="${k}">${l}</button>`).join("");
+ document.getElementById("tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab${S.tab===k?" on":""}" data-tab="${k}">${l}</button>`).join("");document.querySelector(".tab.on")?.scrollIntoView({block:"nearest",inline:"center"});
 }
 document.getElementById("tripSel").onchange=e=>{S.cur=e.target.value;save();render()};
 document.getElementById("tabs").onclick=e=>{const k=e.target.dataset.tab;if(k){S.tab=k;save();render()}};
@@ -135,6 +169,14 @@ document.getElementById("syncBtn").onclick=()=>{if(syncOn())syncNow();else{S.tab
 
 function daysBetween(a,b){const out=[];if(!a||!b)return out;let d=new Date(a+"T12:00:00");const e=new Date(b+"T12:00:00");while(d<=e&&out.length<120){out.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1)}return out}
 
+function peopleCard(t){return `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">People on this trip</h2>
+ <div class="chips">${t.people.map(p=>`<span class="chip">${esc(p.name)}<button class="x" data-rmp="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join("")||`<span class="muted">No one yet.</span>`}</div>
+ <form id="addP" class="row"><input id="pName" placeholder="Name" style="flex:1"><button class="small">+ Add person</button></form></div>`}
+function wirePeople(t){
+ const f=document.getElementById("addP");if(!f)return;
+ f.onsubmit=e=>{e.preventDefault();const name=pName.value.trim();if(!name)return;let id=slug(name);if(t.people.some(p=>p.id===id))id+="-"+uid().slice(0,4);t.people.push({id,name});ensure(t);touch(t);render();document.getElementById("pName")?.focus()};
+ view.querySelectorAll("[data-rmp]").forEach(b=>b.onclick=()=>{const id=b.dataset.rmp;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Remove?";return}t.people=t.people.filter(p=>p.id!==id);delete t.packing[id];ensure(t);touch(t);render()});
+}
 const R={
  plan(t){
   const head=`<h1>${esc(t.name)}</h1><p class="sub">${esc(t.start)} → ${esc(t.end)}${t.travelers?" · "+esc(t.travelers):""}${t.wanderlog&&/^https:\/\//.test(t.wanderlog)?` · <a href="${esc(t.wanderlog)}" style="color:var(--red);font-weight:700">Open in Wanderlog</a>`:""}</p>`;
@@ -152,15 +194,15 @@ const R={
     <button class="ghost small" data-edit="${i}" style="margin-top:6px">Edit</button></div></div>`}).join("")+`<p class="muted">Tap a place to open it in Google Maps.</p>`;
  },
  flights(t){
-  const rows=t.flights.map((f,i)=>`<tr><td><input data-ff="who" data-i="${i}" value="${esc(f.who)}" size="7"></td><td><input type="date" data-ff="date" data-i="${i}" value="${esc(f.date)}"></td><td><input data-ff="from" data-i="${i}" value="${esc(f.from)}" size="4"></td><td><input data-ff="to" data-i="${i}" value="${esc(f.to)}" size="4"></td><td><input data-ff="dep" data-i="${i}" value="${esc(f.dep)}" size="6"></td><td><input data-ff="arr" data-i="${i}" value="${esc(f.arr)}" size="7"></td><td><input data-ff="num" data-i="${i}" value="${esc(f.num)}" size="8"></td><td><input data-ff="conf" data-i="${i}" value="${esc(f.conf)}" size="9"></td><td><button class="ghost small" data-delf="${i}">✕</button></td></tr>`).join("");
+  const rows=t.flights.map((f,i)=>`<tr><td><input data-ff="who" data-i="${i}" value="${esc(f.who)}" size="7"></td><td><input type="date" data-ff="date" data-i="${i}" value="${esc(f.date)}"></td><td><input data-ff="from" data-i="${i}" value="${esc(f.from)}" size="4"></td><td><input data-ff="to" data-i="${i}" value="${esc(f.to)}" size="4"></td><td><input data-ff="dep" data-i="${i}" value="${esc(f.dep)}" size="6"></td><td><input data-ff="arr" data-i="${i}" value="${esc(f.arr)}" size="7"></td><td><input data-ff="num" data-i="${i}" value="${esc(f.num)}" size="8"></td><td><input data-ff="conf" data-i="${i}" value="${esc(f.conf)}" size="9"></td><td><input data-ff="cost" data-i="${i}" value="${esc(f.cost)}" size="6" inputmode="decimal" placeholder="0"></td><td><button class="ghost small" data-delf="${i}">✕</button></td></tr>`).join("");
   return `<h1>Flights</h1><p class="sub">Edits save automatically.</p>
-  <div class="scroll"><table><thead><tr><th>Who</th><th>Date</th><th>From</th><th>To</th><th>Dep</th><th>Arr</th><th>Flight</th><th>Booking</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Who</th><th>Date</th><th>From</th><th>To</th><th>Dep</th><th>Arr</th><th>Flight</th><th>Booking</th><th>Cost (${esc(t.currency)})</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   <button class="small" id="addF" style="margin-top:10px">+ Add flight</button>
   <h2>Find a flight</h2><div class="card"><div class="grid2">
    <label>From<input id="fsFrom" placeholder="DFW"></label><label>To<input id="fsTo" placeholder="SJU"></label><label>Date<input id="fsDate" type="date" value="${esc(t.start)}"></label></div>
    <a id="fsGo" href="#" target="_blank" rel="noopener"><button class="small" type="button">Search Google Flights</button></a></div>`;
  },
- notes(t){return `<h1>Notes</h1><p class="sub">Tips, bookings, packing, anything. Saves as you type.</p><textarea id="notes" style="width:100%;min-height:50vh">${esc(t.notes)}</textarea>`},
+ notes(t){return `<h1>Notes</h1><p class="sub">Tips, ideas, anything. Saves as you type.</p><textarea id="notes" style="width:100%;min-height:50vh">${esc(t.notes)}</textarea>`},
  ask(t){
   const ok=!!activeKey();const accs=S.settings.accounts;
   return `<h1>Ask about ${esc(t.name)}</h1><p class="sub">Claude answers using this trip's plan, flights and notes.</p>
@@ -177,12 +219,92 @@ const R={
  },
  trip(t){return `<h1>Trip settings</h1><div class="card"><div class="grid2">
   <label>Trip name<input id="tName" value="${esc(t.name)}"></label>
-  <label>Travelers<input id="tTrav" value="${esc(t.travelers)}"></label>
+  <label>Currency for costs<input id="tCur" value="${esc(t.currency)}" maxlength="3" placeholder="USD"></label>
   <label>Start date<input id="tStart" type="date" value="${esc(t.start)}"></label>
   <label>End date<input id="tEnd" type="date" value="${esc(t.end)}"></label></div>
   <label>Wanderlog link (optional)<input id="tWl" value="${esc(t.wanderlog)}" placeholder="https://wanderlog.com/plan/..."></label>
   <div class="row"><button id="tSave">Save</button><button class="ghost" id="tDel">Delete this trip</button></div>
-  <p class="muted">Changing the dates adds or removes days; days you already planned keep their content.</p></div>`},
+  <p class="muted">Changing the dates adds or removes days; days you already planned keep their content.</p></div>${peopleCard(t)}`},
+ hotels(t){
+  const rows=t.stays.map((x,i)=>{const n=nightsOf(x.checkin,x.checkout),c=num(x.cost);return `<tr>
+   <td><input data-b="stays" data-i="${i}" data-k="name" value="${esc(x.name)}" size="16" placeholder="Hotel name"></td>
+   <td><input type="date" data-b="stays" data-i="${i}" data-k="checkin" value="${esc(x.checkin)}"></td>
+   <td><input type="date" data-b="stays" data-i="${i}" data-k="checkout" value="${esc(x.checkout)}"></td>
+   <td>${n||""}</td>
+   <td><input data-b="stays" data-i="${i}" data-k="address" value="${esc(x.address)}" size="18" placeholder="Address or area"></td>
+   <td><input data-b="stays" data-i="${i}" data-k="conf" value="${esc(x.conf)}" size="9"></td>
+   <td><input data-b="stays" data-i="${i}" data-k="cost" value="${esc(x.cost)}" size="6" inputmode="decimal" placeholder="0"></td>
+   <td>${c&&n?money(t,c/n):""}</td>
+   <td>${x.address||x.name?`<a href="${maps((x.name+" "+(x.address||"")).trim())}" target="_blank" rel="noopener">Map</a>`:""}</td>
+   <td><button class="ghost small" data-delb="stays" data-i="${i}" aria-label="Remove">✕</button></td></tr>`}).join("");
+  const nights=t.stays.reduce((a,x)=>a+nightsOf(x.checkin,x.checkout),0),tripN=nightsOf(t.start,t.end),cost=t.stays.reduce((a,x)=>a+num(x.cost),0);
+  return `<h1>Hotels</h1><p class="sub">Edits save automatically. Costs in ${esc(t.currency)} (change it in Trip settings).</p>
+  <div class="scroll"><table><thead><tr><th>Hotel</th><th>Check-in</th><th>Check-out</th><th>Nights</th><th>Address</th><th>Booking</th><th>Cost</th><th>Per night</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  <button class="small" id="addStay" style="margin-top:10px">+ Add hotel</button>
+  ${t.stays.length?`<p class="muted">${nights} night${nights===1?"":"s"} booked${tripN?` of ${tripN} in the trip${nights<tripN?` · <b>${tripN-nights} still without a hotel</b>`:""}`:""} · total ${money(t,cost)}</p>`:""}
+  <h2>Find a hotel</h2><div class="card"><div class="grid2">
+   <label>Where<input id="hsWhere" placeholder="e.g. Fajardo, Puerto Rico"></label><label>Check-in<input id="hsIn" type="date" value="${esc(t.start)}"></label><label>Check-out<input id="hsOut" type="date" value="${esc(t.end)}"></label></div>
+   <a id="hsGo" href="#" target="_blank" rel="noopener"><button class="small" type="button">Search Google Hotels</button></a></div>`;
+ },
+ car(t){
+  const rows=t.cars.map((x,i)=>{const d=x.pickupAt&&x.dropoffAt?Math.max(1,Math.ceil((new Date(x.dropoffAt)-new Date(x.pickupAt))/864e5)):0;return `<tr>
+   <td><input data-b="cars" data-i="${i}" data-k="company" value="${esc(x.company)}" size="10" placeholder="Company"></td>
+   <td><input data-b="cars" data-i="${i}" data-k="pickup" value="${esc(x.pickup)}" size="10" placeholder="e.g. SJU airport"></td>
+   <td><input type="datetime-local" data-b="cars" data-i="${i}" data-k="pickupAt" value="${esc(x.pickupAt)}"></td>
+   <td><input data-b="cars" data-i="${i}" data-k="dropoff" value="${esc(x.dropoff)}" size="10"></td>
+   <td><input type="datetime-local" data-b="cars" data-i="${i}" data-k="dropoffAt" value="${esc(x.dropoffAt)}"></td>
+   <td>${d||""}</td>
+   <td><input data-b="cars" data-i="${i}" data-k="conf" value="${esc(x.conf)}" size="9"></td>
+   <td><input data-b="cars" data-i="${i}" data-k="cost" value="${esc(x.cost)}" size="6" inputmode="decimal" placeholder="0"></td>
+   <td><button class="ghost small" data-delb="cars" data-i="${i}" aria-label="Remove">✕</button></td></tr>`}).join("");
+  return `<h1>Car rental</h1><p class="sub">Edits save automatically. Costs in ${esc(t.currency)}.</p>
+  <div class="scroll"><table><thead><tr><th>Company</th><th>Pick-up at</th><th>Pick-up</th><th>Drop-off at</th><th>Drop-off</th><th>Days</th><th>Booking</th><th>Cost</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  <button class="small" id="addCar" style="margin-top:10px">+ Add car rental</button>
+  <h2>Find a car</h2><div class="card"><div class="grid2">
+   <label>Pick-up (airport code or city)<input id="csWhere" value="${esc(t.cars[0]?.pickup||"")}" placeholder="e.g. SJU or San Juan"></label>
+   <label>Pick-up<input id="csFrom" type="datetime-local" value="${esc(t.cars[0]?.pickupAt||(t.start?t.start+"T12:00":""))}"></label>
+   <label>Drop-off<input id="csTo" type="datetime-local" value="${esc(t.cars[0]?.dropoffAt||(t.end?t.end+"T10:00":""))}"></label></div>
+   <div class="row"><a id="csKayak" href="#" target="_blank" rel="noopener"><button class="small" type="button">Kayak</button></a>
+   <a id="csMomondo" href="#" target="_blank" rel="noopener"><button class="small" type="button">Momondo</button></a>
+   <a href="https://www.economycarrentals.com/he?c=IL" target="_blank" rel="noopener"><button class="small" type="button">Economy Car Rentals</button></a>
+   <a id="csGoogle" href="#" target="_blank" rel="noopener"><button class="ghost small" type="button">Google</button></a></div>
+   <p class="muted">Kayak, Momondo and Google open with your place and dates filled in. Economy Car Rentals (Hebrew, Israeli pricing) opens its search page; pick the location there. Compare a few before booking.</p></div>`;
+ },
+ esim(t){
+  const dest=t.esimDest||(ESIM_COUNTRIES.find(c=>t.name.toLowerCase().includes(c.toLowerCase()))||"");
+  const rows=t.esims.map((x,i)=>`<tr><td><select data-e="who" data-i="${i}">${["Everyone",...t.people.map(p=>p.name)].map(n=>`<option${n===x.who?" selected":""}>${esc(n)}</option>`).join("")}</select></td><td><input data-e="provider" data-i="${i}" value="${esc(x.provider)}" size="10" placeholder="Provider"></td><td><input data-e="plan" data-i="${i}" value="${esc(x.plan)}" size="14" placeholder="e.g. 10 GB / 15 days"></td><td><input data-e="cost" data-i="${i}" value="${esc(x.cost)}" size="6" inputmode="decimal" placeholder="0"></td><td><button class="ghost small" data-dele="${i}">✕</button></td></tr>`).join("");
+  return `<h1>eSIM</h1><p class="sub">Compare data plans for your destination, then note what each person bought. Costs go into the Budget.</p>
+  <div class="card"><h2 style="margin-top:0">Find an eSIM</h2>
+   <label>Destination country<input id="esDest" list="esList" value="${esc(dest)}" placeholder="e.g. Puerto Rico" autocomplete="off"></label>
+   <datalist id="esList">${ESIM_COUNTRIES.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+   <div class="row"><a id="esDb" href="#" target="_blank" rel="noopener"><button class="small" type="button">Compare on eSIMDB</button></a>
+   <a id="esGoogle" href="#" target="_blank" rel="noopener"><button class="ghost small" type="button">Google</button></a></div>
+   <p class="muted">eSIMDB compares 300+ providers for that country, with filters for data, days and price. If a country page doesn't open, use <a href="https://esimdb.com/" target="_blank" rel="noopener">eSIMDB's own search</a>.</p></div>
+  <h2>What we bought</h2>
+  <div class="scroll"><table><thead><tr><th>For</th><th>Provider</th><th>Plan</th><th>Cost (${esc(t.currency)})</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  <button class="small" id="addE" style="margin-top:10px">+ Add eSIM</button>`;
+ },
+ packing(t){
+  const groups=[...t.people,{id:"_shared",name:"Shared (everyone)"}];
+  return `<h1>Packing</h1><p class="sub">A list for each person, plus shared items. Tick things off as you pack.</p>${peopleCard(t)}
+  <div class="cols" style="margin-top:12px">${groups.map(g=>{const L=t.packing[g.id]||[],done=L.filter(i=>i.done).length;return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(g.name)}</h2><span class="muted">${done}/${L.length} packed</span></div>
+   ${L.length?`<div class="meter"><i style="width:${Math.round(done/L.length*100)}%"></i></div>`:""}
+   <ul class="ck">${L.map((it,i)=>`<li class="${it.done?"done":""}"><label><input type="checkbox" data-pk="${esc(g.id)}" data-i="${i}"${it.done?" checked":""}><span>${esc(it.text)}</span></label><button class="x" data-pdel="${esc(g.id)}" data-i="${i}" aria-label="Remove item">✕</button></li>`).join("")}</ul>
+   <form class="row padd" data-g="${esc(g.id)}"><input placeholder="Add items, separated by commas" style="flex:1"><button class="small">Add</button></form>
+   <div class="row" style="margin-top:8px"><button class="ghost small" data-basics="${esc(g.id)}">Add basics</button>${done?`<button class="ghost small" data-reset="${esc(g.id)}">Untick all</button>`:""}</div></div>`}).join("")}</div>`;
+ },
+ budget(t){
+  const n=t.people.length||1;
+  const parts=[["Flights",t.flights.reduce((a,f)=>a+num(f.cost),0)],["Hotels",t.stays.reduce((a,x)=>a+num(x.cost),0)],["Car rental",t.cars.reduce((a,x)=>a+num(x.cost),0)],["eSIM",t.esims.reduce((a,x)=>a+num(x.cost),0)],["Other",t.extras.reduce((a,x)=>a+num(x.cost),0)]];
+  const tot=parts.reduce((a,p)=>a+p[1],0);
+  return `<h1>Budget</h1><p class="sub">Totals from the Flights, Hotels, Car rental and eSIM tabs, plus other expenses below. Costs in ${esc(t.currency)}.</p>
+  <div class="cols"><div class="card"><div class="muted">Total</div><div class="big">${money(t,tot)}</div></div>
+   <div class="card"><div class="muted">Per person (${t.people.length||"add people in Packing or Trip settings"}${t.people.length?" people":""})</div><div class="big">${money(t,tot/n)}</div></div></div>
+  <div class="card" style="margin-top:12px">${parts.map(([l,v])=>`<div class="brow"><span>${l}</span><b>${money(t,v)}</b><div class="meter"><i style="width:${tot?Math.round(v/tot*100):0}%"></i></div></div>`).join("")}</div>
+  <h2>Other expenses</h2><p class="muted">Tours, parking, food, tips, anything else.</p>
+  <div class="scroll"><table><thead><tr><th>What</th><th>Cost</th><th></th></tr></thead><tbody>${t.extras.map((x,i)=>`<tr><td><input data-x="name" data-i="${i}" value="${esc(x.name)}" placeholder="e.g. Bio bay kayak tour"></td><td><input data-x="cost" data-i="${i}" value="${esc(x.cost)}" size="7" inputmode="decimal" placeholder="0"></td><td><button class="ghost small" data-delx="${i}">✕</button></td></tr>`).join("")}</tbody></table></div>
+  <button class="small" id="addX" style="margin-top:10px">+ Add expense</button>`;
+ },
  settings(){return `<h1>App &amp; backup</h1>
   <div class="card"><h2 style="margin-top:0">Anthropic accounts for the Ask tab</h2>
   ${S.settings.accounts.map(a=>`<div class="row" style="margin-bottom:8px"><label style="margin:0"><input type="radio" name="act" value="${esc(a.id)}"${a.id===S.settings.active?" checked":""} style="display:inline;width:auto;margin-right:6px">${esc(a.label)}</label><span class="muted">…${esc(a.key.slice(-4))}</span><button class="ghost small" data-delacc="${esc(a.id)}">Remove</button></div>`).join("")||`<p class="muted">No accounts yet.</p>`}
@@ -218,14 +340,44 @@ function render(){
  if(S.tab==="flights"){
   view.querySelectorAll("[data-ff]").forEach(el=>el.oninput=()=>{t.flights[el.dataset.i][el.dataset.ff]=el.value;touch(t)});
   view.querySelectorAll("[data-delf]").forEach(b=>b.onclick=()=>{t.flights.splice(b.dataset.delf,1);touch(t);render()});
-  document.getElementById("addF").onclick=()=>{t.flights.push({who:"",date:t.start,from:"",to:"",dep:"",arr:"",num:"",conf:""});touch(t);render()};
+  document.getElementById("addF").onclick=()=>{t.flights.push({who:"",date:t.start,from:"",to:"",dep:"",arr:"",num:"",conf:"",cost:""});touch(t);render()};
   const go=document.getElementById("fsGo");const upd=()=>{const f=fsFrom.value.trim()||"DFW",to=fsTo.value.trim()||"SJU",d=fsDate.value;go.href=`https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights to ${to} from ${f} on ${d} oneway`)}&hl=en`};["fsFrom","fsTo","fsDate"].forEach(i=>document.getElementById(i).oninput=upd);upd();
  }
  if(S.tab==="notes")document.getElementById("notes").oninput=e=>{t.notes=e.target.value;touch(t)};
  if(S.tab==="trip"){
-  tSave.onclick=()=>{t.name=tName.value.trim()||"Trip";t.travelers=tTrav.value;t.wanderlog=tWl.value.trim();t.start=tStart.value;t.end=tEnd.value;
+  wirePeople(t);
+  tSave.onclick=()=>{t.name=tName.value.trim()||"Trip";t.currency=(tCur.value.trim()||"USD").toUpperCase();t.wanderlog=tWl.value.trim();t.start=tStart.value;t.end=tEnd.value;
    const dates=daysBetween(t.start,t.end);const old=Object.fromEntries(t.days.map(d=>[d.date,d]));t.days=dates.map(d=>old[d]||{date:d,area:"",title:"",items:[],tip:""});touch(t);S.tab="plan";render()};
   tDel.onclick=()=>{if(tDel.dataset.sure){S.deleted[t.id]=Date.now();S.trips=S.trips.filter(x=>x.id!==t.id);if(!S.trips.length){const n={id:uid(),name:"New trip",start:"",end:"",travelers:"",wanderlog:"",notes:"",flights:[],days:[],qa:[],updated:Date.now()};S.trips.push(n)}S.cur=S.trips[0].id;S.tab="plan";save();scheduleSync();render()}else{tDel.dataset.sure=1;tDel.textContent="Tap again to delete for good"}};
+ }
+ if(S.tab==="hotels"||S.tab==="car"){
+  view.querySelectorAll("[data-b]").forEach(el=>{el.oninput=()=>{t[el.dataset.b][el.dataset.i][el.dataset.k]=el.value;touch(t)};el.onchange=()=>{if(el.type!=="text"||el.dataset.k==="cost"||el.dataset.k==="name"||el.dataset.k==="address")render()}});
+  view.querySelectorAll("[data-delb]").forEach(b=>b.onclick=()=>{t[b.dataset.delb].splice(b.dataset.i,1);touch(t);render()});
+  if(S.tab==="hotels"){const last=t.stays[t.stays.length-1];addStay.onclick=()=>{t.stays.push({name:"",address:"",checkin:(last&&last.checkout)||t.start||"",checkout:"",conf:"",cost:"",notes:""});touch(t);render();const ins=view.querySelectorAll('[data-k="name"]');ins[ins.length-1]?.focus()};
+   const go=document.getElementById("hsGo");const upd=()=>{const w=hsWhere.value.trim()||t.name;go.href="https://www.google.com/travel/search?q="+encodeURIComponent(`Hotels in ${w} ${hsIn.value} to ${hsOut.value}`)+"&hl=en"};["hsWhere","hsIn","hsOut"].forEach(i=>document.getElementById(i).oninput=upd);upd()}
+  if(S.tab==="car"){const fmt=v=>v?v.slice(0,10)+"-"+String(parseInt(v.slice(11,13)||"12",10))+"h":"";const cu=()=>{const w=csWhere.value.trim()||"San Juan";const loc=encodeURIComponent(w.replace(/\s*,\s*/g,",").replace(/\s+/g,"-"));const a=fmt(csFrom.value),b=fmt(csTo.value);csKayak.href=`https://www.kayak.com/cars/${loc}/${a}/${b}`;csMomondo.href=`https://www.momondo.com/cars/${loc}/${a}/${b}`;csGoogle.href="https://www.google.com/search?q="+encodeURIComponent(`car rental ${w} ${csFrom.value.slice(0,10)} to ${csTo.value.slice(0,10)}`)};["csWhere","csFrom","csTo"].forEach(i=>document.getElementById(i).oninput=cu);cu()}
+  if(S.tab==="car")addCar.onclick=()=>{t.cars.push({company:"",conf:"",pickup:"",pickupAt:t.start?t.start+"T12:00":"",dropoff:"",dropoffAt:t.end?t.end+"T10:00":"",cost:"",notes:""});touch(t);render()};
+ }
+ if(S.tab==="esim"){
+  const eu=()=>{const d=esDest.value.trim();esDb.href=d?"https://esimdb.com/"+esimSlug(d):"https://esimdb.com/";esGoogle.href="https://www.google.com/search?q="+encodeURIComponent(`best travel eSIM ${d||""} esimdb`)};
+  esDest.oninput=()=>{eu();t.esimDest=esDest.value;touch(t)};eu();
+  view.querySelectorAll("[data-e]").forEach(el=>{const h=()=>{t.esims[el.dataset.i][el.dataset.e]=el.value;touch(t)};el.oninput=h;el.onchange=()=>{h();if(el.dataset.e==="cost")render()}});
+  view.querySelectorAll("[data-dele]").forEach(b=>b.onclick=()=>{t.esims.splice(b.dataset.dele,1);touch(t);render()});
+  addE.onclick=()=>{t.esims.push({who:"Everyone",provider:"",plan:"",cost:""});touch(t);render();const ins=view.querySelectorAll('[data-e="provider"]');ins[ins.length-1]?.focus()};
+ }
+ if(S.tab==="packing"){
+  wirePeople(t);
+  const L=g=>(t.packing[g]=t.packing[g]||[]);
+  view.querySelectorAll("[data-pk]").forEach(c=>c.onchange=()=>{L(c.dataset.pk)[c.dataset.i].done=c.checked;touch(t);render()});
+  view.querySelectorAll("[data-pdel]").forEach(b=>b.onclick=()=>{L(b.dataset.pdel).splice(b.dataset.i,1);touch(t);render()});
+  view.querySelectorAll("form.padd").forEach(f=>f.onsubmit=e=>{e.preventDefault();const g=f.dataset.g,inp=f.querySelector("input");const items=inp.value.split(",").map(x=>x.trim()).filter(Boolean);if(!items.length)return;items.forEach(x=>L(g).push({id:uid(),text:x,done:false}));touch(t);render();view.querySelector(`form.padd[data-g="${CSS.escape(g)}"] input`)?.focus()});
+  view.querySelectorAll("[data-basics]").forEach(b=>b.onclick=()=>{const g=b.dataset.basics,have=new Set(L(g).map(i=>i.text.toLowerCase()));(g==="_shared"?BASICS.shared:BASICS.person).forEach(x=>{if(!have.has(x.toLowerCase()))L(g).push({id:uid(),text:x,done:false})});touch(t);render()});
+  view.querySelectorAll("[data-reset]").forEach(b=>b.onclick=()=>{L(b.dataset.reset).forEach(i=>i.done=false);touch(t);render()});
+ }
+ if(S.tab==="budget"){
+  view.querySelectorAll("[data-x]").forEach(el=>{el.oninput=()=>{t.extras[el.dataset.i][el.dataset.x]=el.value;touch(t)};el.onchange=()=>{if(el.dataset.x==="cost")render()}});
+  view.querySelectorAll("[data-delx]").forEach(b=>b.onclick=()=>{t.extras.splice(b.dataset.delx,1);touch(t);render()});
+  addX.onclick=()=>{t.extras.push({name:"",cost:""});touch(t);render();const ins=view.querySelectorAll('[data-x="name"]');ins[ins.length-1]?.focus()};
  }
  if(S.tab==="settings"){
   view.querySelectorAll('input[name=act]').forEach(r=>r.onchange=()=>{S.settings.active=r.value;save()});
@@ -236,7 +388,7 @@ function render(){
   else{mkSpace.onclick=async()=>{const k=ghTok.value.trim();if(!k)return sm("Paste the GitHub token first.");sm("Creating…");try{await createSpace(k);render()}catch(e){S.sync={token:"",gist:"",last:0};save();sm("Couldn't create it: "+e.message)}};
    joinSpace.onclick=async()=>{try{const o=readPair(pairIn.value);S.sync={token:o.t,gist:o.g,last:0};save();sm("Joining…");await syncNow();render()}catch(e){S.sync={token:"",gist:"",last:0};save();sm("Couldn't join: "+e.message)}}}
   exp.onclick=()=>{const blob=new Blob([JSON.stringify({trips:S.trips},null,1)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="trip-planner-backup.json";a.click()};
-  imp.onchange=async()=>{try{const d=JSON.parse(await imp.files[0].text());if(!Array.isArray(d.trips))throw 0;const ids=new Set(S.trips.map(x=>x.id));d.trips.forEach(x=>{if(ids.has(x.id))S.trips=S.trips.filter(y=>y.id!==x.id);x.updated=Date.now();delete S.deleted[x.id];S.trips.push(x)});save();scheduleSync();alertBox("Imported "+d.trips.length+" trip(s).");renderHeader()}catch(e){alertBox("That file isn't a Trip Planner backup.")}};
+  imp.onchange=async()=>{try{const d=JSON.parse(await imp.files[0].text());if(!Array.isArray(d.trips))throw 0;const ids=new Set(S.trips.map(x=>x.id));d.trips.forEach(x=>{if(ids.has(x.id))S.trips=S.trips.filter(y=>y.id!==x.id);ensure(x);x.updated=Date.now();delete S.deleted[x.id];S.trips.push(x)});save();scheduleSync();alertBox("Imported "+d.trips.length+" trip(s).");renderHeader()}catch(e){alertBox("That file isn't a Trip Planner backup.")}};
  }
  if(S.tab==="ask"){
   const f=document.getElementById("askF");
